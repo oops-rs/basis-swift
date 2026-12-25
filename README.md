@@ -153,3 +153,11 @@ or omitted to preserve the provider default; it is independent of effort.
 `conversationOptions()` reads the saved choice, including on resume. Support and
 whether any summary is emitted belong to the provider. Existing `setEffort` mirrors
 basis's compatibility setter and clears a configured summary.
+
+### Code Mode
+
+`ConversationOptions(codeMode: true)` offers basis's JavaScript `code` tool to a
+prepared run, and `codeScriptTimeSeconds` replaces the 120-second script-time limit.
+An explicit `toolRoster` must include `"code"` beside the tools scripts compose.
+Pass `ResumeOptions(codeMode: true, toolRoster: ...)` to `workspace.resume(agentId:options:)`
+to offer `code` (and restate the roster) on a resumed run.

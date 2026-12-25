@@ -88,6 +88,32 @@ func aTurnAgainstADeadEndpointComesBack() async throws {
     #expect(saved.responsesReplayOnly)
 }
 
+@Test func codeModePreparesAndResumesWithToolRoster() async throws {
+    let dir = try temporaryDirectory()
+    let history = dir.appendingPathComponent("history")
+    let workspace = try await Workspace.open(
+        path: dir.path,
+        options: WorkspaceOptions(
+            provider: .openAi, model: "test-model", modelIsResolved: true,
+            baseUrl: "http://127.0.0.1:9/v1", apiKey: "unused",
+            history: .directory(path: history.path),
+            discovery: false, toolRoster: ["code", "shell"], fileTools: false
+        ),
+        tools: [EchoTool(name: "shell", replacesBuiltin: true)]
+    )
+    var run: Run? = try workspace.prepare(options: ConversationOptions(
+        effort: .high, responsesReplayOnly: true, codeMode: true, codeScriptTimeSeconds: 60
+    ))
+    let agentId = try #require(run?.agentId())
+    #expect(!agentId.isEmpty)
+    run = nil
+    let resumed = try workspace.resume(
+        agentId: agentId,
+        options: ResumeOptions(codeMode: true, codeScriptTimeSeconds: 60, toolRoster: ["code", "shell"])
+    )
+    #expect(resumed.agentId() == agentId)
+}
+
 private final class EchoTool: HostTool {
     let name: String
     let replacesBuiltin: Bool

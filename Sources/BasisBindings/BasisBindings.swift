@@ -2838,7 +2838,7 @@ public protocol WorkspaceProtocol: AnyObject, Sendable {
      * history, with the options it was prepared with. Resuming another
      * workspace's conversation is refused.
      */
-    func resume(agentId: String) throws  -> Run
+    func resume(agentId: String, options: ResumeOptions?) throws  -> Run
     
 }
 /**
@@ -2935,12 +2935,13 @@ open func prepare(options: ConversationOptions? = nil)throws  -> Run  {
      * history, with the options it was prepared with. Resuming another
      * workspace's conversation is refused.
      */
-open func resume(agentId: String)throws  -> Run  {
+open func resume(agentId: String, options: ResumeOptions? = nil)throws  -> Run  {
     return try  FfiConverterTypeRun_lift(try rustCallWithError(FfiConverterTypeBasisError_lift) {
         uniffiCallStatus in
     uniffi_basis_swift_fn_method_workspace_resume(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(agentId),uniffiCallStatus
+        FfiConverterString.lower(agentId),
+        FfiConverterOptionTypeResumeOptions.lower(options),uniffiCallStatus
     )
 })
 }
@@ -3982,6 +3983,18 @@ public struct ConversationOptions: Equatable, Hashable {
      * endpoint's stored responses.
      */
     public var responsesReplayOnly: Bool
+    /**
+     * Offers the JavaScript `code` tool to this live run, as
+     * `RunProfile::with_code_mode`. An explicit `tool_roster` must include
+     * `"code"`. Opt in again via [`ResumeOptions`] on resume.
+     */
+    public var codeMode: Bool
+    /**
+     * Replaces the 120 seconds of script time one `code` evaluation may use,
+     * as `RunProfile::with_code_script_time`. Has no effect unless
+     * `code_mode` is true.
+     */
+    public var codeScriptTimeSeconds: UInt64?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3992,13 +4005,25 @@ public struct ConversationOptions: Equatable, Hashable {
         /**
          * Replay the whole conversation each round instead of chaining on the
          * endpoint's stored responses.
-         */responsesReplayOnly: Bool = false) {
+         */responsesReplayOnly: Bool = false, 
+        /**
+         * Offers the JavaScript `code` tool to this live run, as
+         * `RunProfile::with_code_mode`. An explicit `tool_roster` must include
+         * `"code"`. Opt in again via [`ResumeOptions`] on resume.
+         */codeMode: Bool = false, 
+        /**
+         * Replaces the 120 seconds of script time one `code` evaluation may use,
+         * as `RunProfile::with_code_script_time`. Has no effect unless
+         * `code_mode` is true.
+         */codeScriptTimeSeconds: UInt64? = nil) {
         self.sessionName = sessionName
         self.effort = effort
         self.reasoningSummary = reasoningSummary
         self.responsesTransport = responsesTransport
         self.responsesStore = responsesStore
         self.responsesReplayOnly = responsesReplayOnly
+        self.codeMode = codeMode
+        self.codeScriptTimeSeconds = codeScriptTimeSeconds
     }
 
     
@@ -4022,7 +4047,9 @@ public struct FfiConverterTypeConversationOptions: FfiConverterRustBuffer {
                 reasoningSummary: FfiConverterOptionTypeReasoningSummary.read(from: &buf), 
                 responsesTransport: FfiConverterOptionTypeResponsesTransport.read(from: &buf), 
                 responsesStore: FfiConverterOptionBool.read(from: &buf), 
-                responsesReplayOnly: FfiConverterBool.read(from: &buf)
+                responsesReplayOnly: FfiConverterBool.read(from: &buf), 
+                codeMode: FfiConverterBool.read(from: &buf), 
+                codeScriptTimeSeconds: FfiConverterOptionUInt64.read(from: &buf)
         )
     }
 
@@ -4033,6 +4060,8 @@ public struct FfiConverterTypeConversationOptions: FfiConverterRustBuffer {
         FfiConverterOptionTypeResponsesTransport.write(value.responsesTransport, into: &buf)
         FfiConverterOptionBool.write(value.responsesStore, into: &buf)
         FfiConverterBool.write(value.responsesReplayOnly, into: &buf)
+        FfiConverterBool.write(value.codeMode, into: &buf)
+        FfiConverterOptionUInt64.write(value.codeScriptTimeSeconds, into: &buf)
     }
 }
 
@@ -4213,6 +4242,95 @@ public func FfiConverterTypeHostToolDescriptor_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeHostToolDescriptor_lower(_ value: HostToolDescriptor) -> RustBuffer {
     return FfiConverterTypeHostToolDescriptor.lower(value)
+}
+
+
+/**
+ * Live-run options restated when resuming a conversation with
+ * [`Workspace::resume`]. Every field is optional; unset keeps the resumed
+ * conversation's saved state without offering `code`.
+ */
+public struct ResumeOptions: Equatable, Hashable {
+    /**
+     * Offers the JavaScript `code` tool to the resumed run, as
+     * `RunProfile::with_code_mode`.
+     */
+    public var codeMode: Bool
+    /**
+     * Replaces the 120 seconds of script time one `code` evaluation may use,
+     * as `RunProfile::with_code_script_time`. Has no effect unless
+     * `code_mode` is true.
+     */
+    public var codeScriptTimeSeconds: UInt64?
+    /**
+     * Replaces the resumed conversation's tool roster, as
+     * `RunProfile::with_tool_roster(ToolRoster::only(...))`.
+     */
+    public var toolRoster: [String]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Offers the JavaScript `code` tool to the resumed run, as
+         * `RunProfile::with_code_mode`.
+         */codeMode: Bool = false, 
+        /**
+         * Replaces the 120 seconds of script time one `code` evaluation may use,
+         * as `RunProfile::with_code_script_time`. Has no effect unless
+         * `code_mode` is true.
+         */codeScriptTimeSeconds: UInt64? = nil, 
+        /**
+         * Replaces the resumed conversation's tool roster, as
+         * `RunProfile::with_tool_roster(ToolRoster::only(...))`.
+         */toolRoster: [String]? = nil) {
+        self.codeMode = codeMode
+        self.codeScriptTimeSeconds = codeScriptTimeSeconds
+        self.toolRoster = toolRoster
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ResumeOptions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResumeOptions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResumeOptions {
+        return
+            try ResumeOptions(
+                codeMode: FfiConverterBool.read(from: &buf), 
+                codeScriptTimeSeconds: FfiConverterOptionUInt64.read(from: &buf), 
+                toolRoster: FfiConverterOptionSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ResumeOptions, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.codeMode, into: &buf)
+        FfiConverterOptionUInt64.write(value.codeScriptTimeSeconds, into: &buf)
+        FfiConverterOptionSequenceString.write(value.toolRoster, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResumeOptions_lift(_ buf: RustBuffer) throws -> ResumeOptions {
+    return try FfiConverterTypeResumeOptions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResumeOptions_lower(_ value: ResumeOptions) -> RustBuffer {
+    return FfiConverterTypeResumeOptions.lower(value)
 }
 
 
@@ -6307,6 +6425,30 @@ fileprivate struct FfiConverterOptionTypeConversationOptions: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeResumeOptions: FfiConverterRustBuffer {
+    typealias SwiftType = ResumeOptions?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeResumeOptions.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeResumeOptions.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeTurnLimits: FfiConverterRustBuffer {
     typealias SwiftType = TurnLimits?
 
@@ -6945,7 +7087,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_basis_swift_checksum_method_workspace_prepare() != 1052) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_basis_swift_checksum_method_workspace_resume() != 38690) {
+    if (uniffi_basis_swift_checksum_method_workspace_resume() != 56398) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_basis_swift_checksum_constructor_a2aserver_serve() != 281) {

@@ -1,9 +1,12 @@
 use std::sync::Arc;
+use std::time::Duration;
 
-use basis::{RunProfile, RunSpec};
+use basis::{RunProfile, RunSpec, ToolRoster};
 
 use crate::tools::{ActiveTurns, ForeignTool};
-use crate::{BasisError, ConversationOptions, HostTool, Run, WorkspaceOptions, on_runtime};
+use crate::{
+    BasisError, ConversationOptions, HostTool, ResumeOptions, Run, WorkspaceOptions, on_runtime,
+};
 
 /// An opened repository: its context, model and tools settled once, so runs
 /// mint from it without settling them again.
@@ -71,9 +74,15 @@ impl Workspace {
             if let Some(name) = &options.session_name {
                 spec = spec.with_session_name(name.clone());
             }
-            spec = spec.with_profile(
-                RunProfile::new().with_provider_request_options(options.request_options()),
-            );
+            let mut profile =
+                RunProfile::new().with_provider_request_options(options.request_options());
+            if options.code_mode {
+                profile = profile.with_code_mode();
+            }
+            if let Some(seconds) = options.code_script_time_seconds {
+                profile = profile.with_code_script_time(Duration::from_secs(seconds));
+            }
+            spec = spec.with_profile(profile);
         }
         let run = self.inner.prepare(spec)?;
         Ok(Run::new(run, Arc::clone(&self.turns)))
@@ -82,8 +91,27 @@ impl Workspace {
     /// Picks up the conversation `agent_id` names, from this workspace's
     /// history, with the options it was prepared with. Resuming another
     /// workspace's conversation is refused.
-    pub fn resume(&self, agent_id: String) -> Result<Arc<Run>, BasisError> {
-        let run = self.inner.resume(&agent_id, RunSpec::new(""))?;
+    #[uniffi::method(default(options = None))]
+    pub fn resume(
+        &self,
+        agent_id: String,
+        options: Option<ResumeOptions>,
+    ) -> Result<Arc<Run>, BasisError> {
+        let mut spec = RunSpec::new("");
+        if let Some(options) = options {
+            let mut profile = RunProfile::new();
+            if options.code_mode {
+                profile = profile.with_code_mode();
+            }
+            if let Some(seconds) = options.code_script_time_seconds {
+                profile = profile.with_code_script_time(Duration::from_secs(seconds));
+            }
+            if let Some(roster) = options.tool_roster {
+                profile = profile.with_tool_roster(ToolRoster::only(roster));
+            }
+            spec = spec.with_profile(profile);
+        }
+        let run = self.inner.resume(&agent_id, spec)?;
         Ok(Run::new(run, Arc::clone(&self.turns)))
     }
 }

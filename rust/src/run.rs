@@ -87,6 +87,36 @@ pub struct ConversationOptions {
     /// endpoint's stored responses.
     #[uniffi(default = false)]
     pub responses_replay_only: bool,
+    /// Offers the JavaScript `code` tool to this live run, as
+    /// `RunProfile::with_code_mode`. An explicit `tool_roster` must include
+    /// `"code"`. Opt in again via [`ResumeOptions`] on resume.
+    #[uniffi(default = false)]
+    pub code_mode: bool,
+    /// Replaces the 120 seconds of script time one `code` evaluation may use,
+    /// as `RunProfile::with_code_script_time`. Has no effect unless
+    /// `code_mode` is true.
+    #[uniffi(default = None)]
+    pub code_script_time_seconds: Option<u64>,
+}
+
+/// Live-run options restated when resuming a conversation with
+/// [`Workspace::resume`]. Every field is optional; unset keeps the resumed
+/// conversation's saved state without offering `code`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ResumeOptions {
+    /// Offers the JavaScript `code` tool to the resumed run, as
+    /// `RunProfile::with_code_mode`.
+    #[uniffi(default = false)]
+    pub code_mode: bool,
+    /// Replaces the 120 seconds of script time one `code` evaluation may use,
+    /// as `RunProfile::with_code_script_time`. Has no effect unless
+    /// `code_mode` is true.
+    #[uniffi(default = None)]
+    pub code_script_time_seconds: Option<u64>,
+    /// Replaces the resumed conversation's tool roster, as
+    /// `RunProfile::with_tool_roster(ToolRoster::only(...))`.
+    #[uniffi(default = None)]
+    pub tool_roster: Option<Vec<String>>,
 }
 
 impl ConversationOptions {
@@ -147,6 +177,8 @@ impl ConversationOptions {
             responses_store: options.responses.store,
             responses_replay_only: options.responses.state_mode
                 == basis::runtime::ResponsesStateMode::ReplayOnly,
+            code_mode: false,
+            code_script_time_seconds: None,
         }
     }
 }
@@ -413,6 +445,8 @@ mod reasoning_tests {
                     responses_transport: Some(ResponsesTransport::WebSocket),
                     responses_store: Some(false),
                     responses_replay_only: true,
+                    code_mode: false,
+                    code_script_time_seconds: None,
                 };
                 let request = options.request_options();
                 assert_eq!(

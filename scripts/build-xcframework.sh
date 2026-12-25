@@ -77,9 +77,8 @@ for platform in $PLATFORMS; do
         slices+=("target/$target/$PROFILE/$LIB")
     done
     lipo -create "${slices[@]}" -output "$BUILD/$platform/$LIB"
-    # Debug info is most of the archive (146 MB → 31 MB for iOS) and none of
-    # what an app links; symbols an app's crash reports need stay.
-    strip -S "$BUILD/$platform/$LIB" 2> >(grep -v "already stripped" >&2)
+    # Note: `strip -S` corrupts aws-lc-sys s2n-bignum arm64 assembly objects
+    # ("address=... not in any section" in Apple ld), so leave the archive intact.
     xcframework_args+=(-library "$BUILD/$platform/$LIB" -headers "$BUILD/headers")
 done
 
